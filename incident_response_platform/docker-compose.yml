@@ -1,0 +1,19 @@
+services:
+  telemetry:
+    build: {context: .., dockerfile: incident_response_platform/Dockerfile}
+    command: ["python","-m","incident_response_platform.service"]
+    environment: ["SOURCE=telemetry","PORT=8001"]
+  changes:
+    build: {context: .., dockerfile: incident_response_platform/Dockerfile}
+    command: ["python","-m","incident_response_platform.service"]
+    environment: ["SOURCE=change","PORT=8001"]
+  runbooks:
+    build: {context: .., dockerfile: incident_response_platform/Dockerfile}
+    command: ["python","-m","incident_response_platform.service"]
+    environment: ["SOURCE=runbook","PORT=8001"]
+  dashboard:
+    build: {context: .., dockerfile: incident_response_platform/Dockerfile}
+    command: ["python","-m","incident_response_platform.dashboard"]
+    environment: ["TELEMETRY_URL=http://telemetry:8001","CHANGE_URL=http://changes:8001","RUNBOOK_URL=http://runbooks:8001"]
+    ports: ["8000:8000"]
+    depends_on: [telemetry, changes, runbooks]

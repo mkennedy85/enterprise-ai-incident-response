@@ -1,0 +1,3 @@
+{
+  "INC-001":"database connection pool exhaustion","INC-002":"downstream payment provider timeout","INC-003":"cache disabled by configuration change","INC-004":"memory limit regression causing OOM kills","INC-005":"connection leak exhausted the database pool","INC-006":"payment provider rate limiting","INC-007":"cache-key mismatch caused database fallback","INC-008":"CPU limit caused inventory request throttling","INC-009":"inventory-service latency propagated to checkout","INC-010":"expired provider certificate blocked payment calls","INC-011":"database lock contention blocked catalog reads","INC-012":"inventory worker queue backlog caused stale responses"
+}
