@@ -26,6 +26,10 @@ jobs:
         run: |
           git fetch --no-tags origin "$BASE_SHA"
           git show "${BASE_SHA}:baseline.json" > baseline.json
+      - name: Check hosted model access (one bounded request)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python scripts/check_hosted_access.py
       - name: Compare candidate to accepted release
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
