@@ -1,0 +1,115 @@
+#!/bin/bash
+set -euo pipefail
+umask 027
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=180 update -qq
+apt-get -o DPkg::Lock::Timeout=180 install -y --no-install-recommends nginx python3-venv curl ca-certificates
+systemctl stop nginx
+getent passwd sretracker >/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin sretracker
+install -d -m 0755 /opt/sre-tracker /var/www/sre-acme
+install -d -m 0700 -o sretracker -g sretracker /var/lib/sre-tracker
+@@PAYLOAD@@
+printf '%s\n' '@@HTPASSWD@@' >/etc/nginx/sre-tracker.htpasswd
+chown root:www-data /etc/nginx/sre-tracker.htpasswd
+chmod 0640 /etc/nginx/sre-tracker.htpasswd
+
+cat >/etc/systemd/system/sre-tracker.service <<'UNIT'
+[Unit]
+Description=Offline SRE Incident Tracker
+After=network.target
+
+[Service]
+Type=simple
+User=sretracker
+Group=sretracker
+WorkingDirectory=/opt/sre-tracker
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/sre-tracker/incident_tracker.py --db /var/lib/sre-tracker/state.sqlite3 --port 8765
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/sre-tracker
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now sre-tracker
+for i in $(seq 1 10); do
+  curl --silent --fail --max-time 2 http://127.0.0.1:8765/ >/dev/null && break
+  sleep 1
+done
+curl --silent --fail --max-time 3 http://127.0.0.1:8765/ >/dev/null
+
+META=http://169.254.169.254/latest
+TOKEN=$(curl -fsS --retry 4 --max-time 5 -X PUT "$META/api/token" -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+DEMO_IP=$(curl -fsS --retry 4 --max-time 5 -H "X-aws-ec2-metadata-token: $TOKEN" "$META/meta-data/public-ipv4")
+python3 -c 'import ipaddress,sys; x=ipaddress.IPv4Address(sys.argv[1]); assert x.is_global' "$DEMO_IP"
+rm -f /etc/nginx/sites-enabled/default
+cat >/etc/nginx/conf.d/sre-tracker.conf <<'NGINX'
+server {
+    listen 80 default_server;
+    server_name _;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/sre-acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location / { return 404; }
+}
+NGINX
+nginx -t
+systemctl enable --now nginx
+python3 -m venv /opt/sre-certbot
+/opt/sre-certbot/bin/pip install --no-cache-dir 'certbot>=5.4,<6'
+install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+cat >/etc/letsencrypt/renewal-hooks/deploy/reload-nginx <<'HOOK'
+#!/bin/sh
+exec systemctl reload nginx
+HOOK
+chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
+for i in $(seq 1 3); do
+  if /opt/sre-certbot/bin/certbot certonly --non-interactive --agree-tos \
+    --register-unsafely-without-email --preferred-profile shortlived --webroot \
+    --webroot-path /var/www/sre-acme --ip-address "$DEMO_IP" --cert-name sre-tracker; then
+    break
+  fi
+  sleep 25
+done
+test -s /etc/letsencrypt/live/sre-tracker/fullchain.pem
+# Replace only the ordinary HTTP location; the ACME challenge stays reachable.
+python3 - "$DEMO_IP" <<'PY'
+from pathlib import Path
+import sys
+p = Path('/etc/nginx/conf.d/sre-tracker.conf')
+p.write_text(p.read_text().replace('location / { return 404; }', 'location / { return 308 https://' + sys.argv[1] + '$request_uri; }'))
+PY
+cat >>/etc/nginx/conf.d/sre-tracker.conf <<'NGINX'
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_certificate /etc/letsencrypt/live/sre-tracker/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sre-tracker/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 8k;
+    add_header Strict-Transport-Security "max-age=86400" always;
+    add_header X-Content-Type-Options nosniff always;
+    location / {
+        auth_basic "CMPE 297 SRE demo";
+        auth_basic_user_file /etc/nginx/sre-tracker.htpasswd;
+        proxy_pass http://127.0.0.1:8765;
+        proxy_set_header Host 127.0.0.1:8765;
+        proxy_set_header Authorization "";
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 15s;
+    }
+}
+NGINX
+nginx -t
+systemctl reload nginx
+printf '%s\n' '17 3,15 * * * root /opt/sre-certbot/bin/certbot renew --quiet' >/etc/cron.d/sre-tracker-cert

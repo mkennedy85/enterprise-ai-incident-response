@@ -14,3 +14,10 @@ reports/
 # Retain measured release evidence, not transient root-level outputs.
 !evidence/live/**/eval_results.jsonl
 !evidence/live/**/gate_report.json
+
+# Local tracker state and generated deployment credentials
+*.sqlite3
+*.sqlite3-*
+lightsail-user-data.sh
+demo-password.txt
+sre-bedrock-lambda.zip

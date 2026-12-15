@@ -170,3 +170,7 @@ python3 eval_gate.py --hash
 ```
 
 The original HW6 implementation and measured release artifacts were preserved while adding the final-project layer.
+
+## Rebuild the classroom demo
+
+See [the SRE demo rebuild guide](deploy/README.md) for the offline tracker and source trace, Lightsail bootstrap, and optional Bedrock bridge.
