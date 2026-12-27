@@ -1,0 +1,28 @@
+name: Offline verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit and contract tests
+        run: python -m unittest discover -s tests -v
+      - name: Validate versioned artifacts
+        run: python scripts/release.py --check
+      - name: Run deterministic synthetic-incident evaluation
+        run: python -m incident_response_platform evaluate

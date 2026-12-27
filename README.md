@@ -1,6 +1,8 @@
 # Evidence-Grounded Enterprise Incident Response
 
-CMPE 297 Final Semester Project
+Graduate team project, CMPE 297 at San José State University.
+
+[Offline verification workflow](https://github.com/mkennedy85/enterprise-ai-incident-response/actions/workflows/offline-ci.yml)
 
 This project extends the original HW6 incident investigator into a runnable, evidence-grounded incident-response platform. It compares conventional keyword retrieval, single-agent investigation, and multi-agent orchestration for diagnosing synthetic enterprise incidents.
 
@@ -45,7 +47,7 @@ The original `incident_agent/` package is preserved as the HW6 foundation for mo
 - Python 3.10 or newer
 - Docker Desktop and Docker Compose for the containerized demo
 
-The deterministic semester-project demo does not require an API key.
+The deterministic semester-project demo does not require an API key. The offline verification workflow likewise needs no model credentials or paid inference; it runs unit and contract tests, validates versioned artifacts, and executes the synthetic incident evaluation. Hosted model evaluation remains a separate check.
 
 ## Run locally
 
